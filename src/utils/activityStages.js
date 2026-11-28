@@ -1,28 +1,58 @@
 const referencePattern = /{{\s*previousStage\b([^{}]*)}}/g;
-export const STAGE_OUTPUTS = ['conversation', 'submitedSolution'];
+const anyPreviousStagePattern = /{{\s*previousStage\b[^{}]*}}/;
+export const PREVIOUS_STAGE_TEST_ERROR =
+  'LEIAs that reference previousStage cannot be tested in Designer. Add this LEIA to a staged activity and test it in Workbench.';
+export const STAGE_OUTPUTS = ['conversation', 'submitedSolution', 'problem'];
+export const PREVIOUS_STAGE_PROBLEM_FIELDS = [
+  'description',
+  'details',
+  'personaBackground',
+  'solution',
+  'initialSolution',
+  'solutionFormat',
+  'evaluationPrompt',
+  'process',
+];
 const supportedOutputs = new Map([
   ['.outputs.conversation', 'conversation'],
   ['.outputs.submitedSolution', 'submitedSolution'],
+  ...PREVIOUS_STAGE_PROBLEM_FIELDS.map((field) => [`.leia.problem.${field}`, 'problem']),
 ]);
 const outputLabels = {
   conversation: 'conversation',
   submitedSolution: 'submitted solution',
+  problem: 'problem',
 };
 
 export function stageError(message, statusCode = 400) {
   return Object.assign(new Error(message), { statusCode });
 }
 
+function getStageTemplates(leia) {
+  return [
+    leia?.spec?.behaviour?.spec?.description || '',
+    leia?.spec?.rubric?.spec?.evaluationPrompt || '',
+  ];
+}
+
+export function hasAnyPreviousStageReference(leia) {
+  return getStageTemplates(leia).some(
+    (template) => typeof template === 'string' && anyPreviousStagePattern.test(template)
+  );
+}
+
 export function getStageReferences(leia) {
-  const description = leia?.spec?.behaviour?.spec?.description || '';
-  const references = [...description.matchAll(referencePattern)];
+  const templates = getStageTemplates(leia);
   const outputs = new Set();
-  for (const [, path] of references) {
-    const output = supportedOutputs.get(path.trimEnd());
-    if (!output) {
-      throw stageError(`Unsupported previous stage reference: previousStage${path.trimEnd()}`);
+  for (const template of templates) {
+    const references = [...template.matchAll(referencePattern)];
+    for (const [, path] of references) {
+      const output = supportedOutputs.get(path.trimEnd());
+      if (!output) {
+        throw stageError(`Unsupported previous stage reference: previousStage${path.trimEnd()}`);
+      }
+      outputs.add(output);
     }
-    outputs.add(output);
   }
   return outputs;
 }
@@ -33,6 +63,14 @@ export function hasStageReferences(leia) {
 
 export function getStageOutputSource(stage, output) {
   return stage?.outputSources?.[output] ?? null;
+}
+
+export function hasTranscriptionMessages(entry) {
+  const messages = entry?.configuration?.data?.messages;
+  return (
+    Array.isArray(messages) &&
+    messages.some((message) => typeof message?.text === 'string' && message.text.trim().length > 0)
+  );
 }
 
 export function validateActivityStages(stages, leias, validateMulti, ready = false) {
@@ -73,12 +111,16 @@ export function validateActivityStages(stages, leias, validateMulti, ready = fal
       }
     }
     const conversationSourceId = getStageOutputSource(stage, 'conversation');
-    if (referencedOutputs.has('conversation') && conversationSourceId) {
+    if (ready && referencedOutputs.has('conversation') && conversationSourceId) {
       const sourceIndex = positions.get(conversationSourceId);
       const sourceEntries = leias.filter((entry) => entry.stageId === conversationSourceId);
-      if (sourceEntries.some((entry) => entry.configuration?.mode === 'transcription')) {
+      if (
+        sourceEntries.some(
+          (entry) => entry.configuration?.mode === 'transcription' && !hasTranscriptionMessages(entry)
+        )
+      ) {
         throw stageError(
-          `Stage ${sourceIndex + 1} cannot use transcription mode because stage ${number} uses its conversation`
+          `Stage ${sourceIndex + 1} requires non-empty transcription chat messages because stage ${number} uses its conversation`
         );
       }
     }

@@ -2,10 +2,18 @@ import RunnerService from "../../services/v1/RunnerService.js";
 import ConversationDynamicsService from "../../services/v1/ConversationDynamicsService.js";
 import { runnerLeiaValidator } from "../../validators/v1/leiaValidator.js";
 import { filterProblemChatToolsForRole } from "../../utils/behaviourPermissions.js";
+import {
+  hasAnyPreviousStageReference,
+  PREVIOUS_STAGE_TEST_ERROR,
+  stageError,
+} from "../../utils/activityStages.js";
 
 export const initializeRunner = async (req, res, next) => {
   try {
     const value = await runnerLeiaValidator.validateAsync(req.body, { abortEarly: false });
+    if (hasAnyPreviousStageReference({ spec: value.spec })) {
+      throw stageError(PREVIOUS_STAGE_TEST_ERROR, 400);
+    }
     if (!value.runnerConfiguration) {
       const error = new Error('runnerConfiguration is required for testing');
       error.statusCode = 400;
@@ -154,19 +162,24 @@ export const generateBehaviour = async (req, res, next) => {
 export const evaluate = async (req, res, next) => {
   try {
     const sessionId = req.params.sessionId;
-    const { result } = req.body;
+    const { result, evaluationMode, rubric, context, language } = req.body || {};
     if (!sessionId) {
       const error = new Error('Session ID is required');
       error.statusCode = 400;
       throw error;
     }
-    if (!result) {
+    if (evaluationMode !== 'rubric' && !result) {
       const error = new Error('Result is required');
       error.statusCode = 400;
       throw error;
     }
     await ConversationDynamicsService.assertCanFinish(sessionId, req.auth.payload.id);
-    const evaluation = await RunnerService.getEvaluationAndScore(sessionId, result);
+    const evaluation = await RunnerService.getEvaluationAndScore(sessionId, result, {
+      evaluationMode,
+      rubric,
+      context,
+      language,
+    });
     res.json(evaluation);
   } catch (err) {
     next(err);
