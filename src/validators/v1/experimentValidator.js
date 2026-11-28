@@ -16,19 +16,31 @@ export const updateExperimentOrchestrationValidator = Joi.object({
   sharedTask: Joi.string().allow('').max(4000).default(''),
 });
 
+export const stageOrchestrationValidator = updateExperimentOrchestrationValidator;
+
 const stageId = Joi.string().uuid({ version: 'uuidv4' });
 
 const stageOutputSourcesValidator = Joi.object({
   conversation: stageId.allow(null).default(null),
   submitedSolution: stageId.allow(null).default(null),
+  problem: stageId.allow(null).default(null),
 });
 
 export const updateExperimentStagesValidator = Joi.object({
-  stages: Joi.array().min(1).items(Joi.object({
-    id: stageId.required(),
-    outputSources: stageOutputSourcesValidator.default({ conversation: null, submitedSolution: null }),
-    orchestration: updateExperimentOrchestrationValidator.required(),
-  })).required(),
+  stages: Joi.array()
+    .min(1)
+    .items(
+      Joi.object({
+        id: stageId.required(),
+        outputSources: stageOutputSourcesValidator.default({
+          conversation: null,
+          submitedSolution: null,
+          problem: null,
+        }),
+        orchestration: stageOrchestrationValidator.required(),
+      })
+    )
+    .required(),
 });
 
 export const leiaConfigValidator = Joi.object({
