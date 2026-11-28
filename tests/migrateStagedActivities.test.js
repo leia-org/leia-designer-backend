@@ -148,4 +148,19 @@ describe('migrate-staged-activities', () => {
     await expect(executePlan(db, plan)).rejects.toThrow(/blocking issue/i);
     expect(db.collections.experiments.bulkWrite).not.toHaveBeenCalled();
   });
+
+  it('repairs partially staged LEIAs and reports an edit made after planning', async () => {
+    const _id = new ObjectId();
+    const stageId = deriveLegacyStageId(_id);
+    const leias = [{ _id: new ObjectId(), stageId }, { _id: new ObjectId() }];
+    const db = makeMockDb({ experiments: [{ _id, stages: [{ id: stageId }], leias }] });
+
+    const plan = await buildPlan(db);
+    const [operation] = plan.operations;
+    expect(operation.updateOne.filter.leias).toEqual({ $eq: leias, $exists: true });
+    expect(operation.updateOne.update.$set.leias.map((entry) => entry.stageId)).toEqual([stageId, stageId]);
+
+    db.collections.experiments.bulkWrite.mockResolvedValueOnce({ matchedCount: 0, modifiedCount: 0 });
+    await expect(executePlan(db, plan)).rejects.toThrow('Only 0 of 1 planned experiments matched');
+  });
 });

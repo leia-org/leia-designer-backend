@@ -214,12 +214,10 @@ export async function buildPlan(db) {
       updateOne: {
         filter: {
           _id: exp._id,
-          $or: [
-            { stages: { $exists: false } },
-            { stages: { $size: 0 } },
-            { orchestration: { $exists: true } },
-            { 'leias.stageId': { $exists: false } },
-          ],
+          ...Object.fromEntries(['stages', 'orchestration', 'leias'].map((field) => [
+            field,
+            Object.hasOwn(exp, field) ? { $eq: exp[field], $exists: true } : { $exists: false },
+          ])),
         },
         update,
       },
@@ -243,7 +241,13 @@ export async function executePlan(db, plan) {
   if (plan.operations.length === 0) {
     return { matchedCount: 0, modifiedCount: 0 };
   }
-  return db.collection('experiments').bulkWrite(plan.operations, { ordered: true });
+  const result = await db.collection('experiments').bulkWrite(plan.operations, { ordered: true });
+  if (result.matchedCount !== plan.operations.length) {
+    throw new Error(
+      `Only ${result.matchedCount} of ${plan.operations.length} planned experiments matched. Pause activity writes and rerun the dry run.`
+    );
+  }
+  return result;
 }
 
 function printReport(plan, { apply, verbose, dbName }) {
