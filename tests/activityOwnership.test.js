@@ -35,7 +35,7 @@ describe('activity ownership', () => {
   test('uses authenticated user for ownership', async () => {
     const spy = vi.spyOn(service, 'findAccessible').mockResolvedValue({ experiments: [] });
     await getAccessibleExperiments({ auth: { payload: { id: 'owner' } }, query: { ownedOnly: 'true', userId: 'other' } }, { json: vi.fn() }, vi.fn());
-    expect(spy).toHaveBeenCalledWith('owner', true, undefined, undefined);
+    expect(spy).toHaveBeenCalledWith('owner', true, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined);
   });
   test.each([{ ownedOnly: 'invalid' }, { lastActivityId: 'invalid' }, { text: {} }])('rejects invalid filters %j', async (query) => {
     const next = vi.fn();

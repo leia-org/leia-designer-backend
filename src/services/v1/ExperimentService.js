@@ -76,8 +76,8 @@ class ExperimentService {
 
   // READ METHODS
 
-  async findAccessible(userId, ownedOnly, lastActivityId, text) {
-    return await ExperimentRepository.findAccessible(userId, ownedOnly, lastActivityId, text);
+  async findAccessible(userId, ownedOnly, lastActivityId, text, published, standard, transcription, sortField, direction, lastValue) {
+    return await ExperimentRepository.findAccessible(userId, ownedOnly, lastActivityId, text, published, standard, transcription, sortField, direction, lastValue);
   }
 
   async findAll(lastActivityId, text) {
