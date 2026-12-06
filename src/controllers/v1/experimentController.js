@@ -45,16 +45,38 @@ export const getExperimentById = async (req, res, next) => {
 };
 
 export const getAccessibleExperiments = async (req, res, next) => {
+  const typeSortField = ['name', 'lastUpdated', 'created','#leias', 'status' ];
+  const typeDirection = ['asc', 'desc'];
   try {
-    const { lastActivityId, text, ownedOnly } = req.query;
+    const { lastActivityId, text, ownedOnly, published, standard, transcription, lastValue, orderBy } = req.query;
+    const [sortField, direction] = typeof orderBy === 'string' ? orderBy.split(',') : [];
     if ((lastActivityId !== undefined && !isMongoIdQueryValid(lastActivityId)) ||
         (text !== undefined && typeof text !== 'string') ||
-        (ownedOnly !== undefined && !['true', 'false'].includes(ownedOnly))) {
+        (ownedOnly !== undefined && !['true', 'false'].includes(ownedOnly)) ||
+        (published !== undefined && !['true', 'false'].includes(published)) ||
+        (standard !== undefined && !['true', 'false'].includes(standard)) ||
+        (transcription !== undefined && !['true', 'false'].includes(transcription)) ||
+        (orderBy !== undefined && typeof orderBy !== 'string') ||
+        (sortField !== undefined && typeof sortField !== 'string') ||
+        (sortField !== undefined && !typeSortField.includes(sortField)) ||
+        (direction !== undefined && typeof direction !== 'string') ||
+        (direction !== undefined && !typeDirection.includes(direction))) {
       const error = new Error('Invalid activity filter');
       error.statusCode = 400;
       throw error;
     }
-    res.json(await ExperimentService.findAccessible(req.auth.payload.id, ownedOnly === 'true', lastActivityId, text));
+    res.json(await ExperimentService.findAccessible(
+      req.auth.payload.id,
+      ownedOnly === 'true',
+      lastActivityId,
+      text,
+      published,
+      standard,
+      transcription,
+      sortField,
+      direction,
+      lastValue,
+    ));
   } catch (err) {
     next(err);
   }

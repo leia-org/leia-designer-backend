@@ -1,41 +1,49 @@
 import { describe, expect, test, vi, afterEach } from 'vitest';
-vi.mock('../src/models/Experiment.js', () => ({ default: { find: vi.fn() } }));
+vi.mock('../src/models/Experiment.js', () => ({
+  default: { find: vi.fn(), aggregate: vi.fn() },
+}));
 import Experiment from '../src/models/Experiment.js';
 import repository from '../src/repositories/v1/ExperimentRepository.js';
 import { getAccessibleExperiments, getExperimentById } from '../src/controllers/v1/experimentController.js';
 import service from '../src/services/v1/ExperimentService.js';
 afterEach(() => vi.restoreAllMocks());
 function results(rows) {
-  const chain = { sort: vi.fn().mockReturnThis(), populate: vi.fn().mockReturnThis(), limit: vi.fn().mockResolvedValue(rows) };
-  Experiment.find.mockReturnValue(chain);
-  return chain;
+  Experiment.aggregate.mockClear();
+  Experiment.aggregate.mockResolvedValue(rows);
 }
 describe('activity ownership', () => {
   test('queries own activities and foreign published activities', async () => {
     results([]);
     await repository.findAccessible('owner');
-    expect(Experiment.find).toHaveBeenCalledWith({ $or: [{ user: 'owner' }, { isPublished: true }] });
+    const pipeline = Experiment.aggregate.mock.calls[0][0];
+    expect(pipeline[1].$match.$and[0]).toEqual({ $or: [{ user: 'owner' }, { isPublished: true }] });
   });
   test('combines ownership, search and cursor before paginating', async () => {
-    const chain = results(Array.from({ length: 11 }, (_, i) => ({ id: String(i) })));
+    results(Array.from({ length: 11 }, (_, i) => ({
+      _id: String(i).padStart(24, '0'),
+      id: String(i).padStart(24, '0'),
+    })));
     const page = await repository.findAccessible('owner', true, '012345678901234567890123', 'my activity');
-    const query = Experiment.find.mock.lastCall[0];
-    expect(query.user).toBe('owner');
-    expect(query.$or).toBeUndefined();
-    expect(query._id.$gt.toString()).toBe('012345678901234567890123');
-    expect(query.name.test('My great activity')).toBe(true);
-    expect(chain.limit).toHaveBeenCalledWith(11);
+    const pipeline = Experiment.aggregate.mock.calls[0][0];
+    const conditions = pipeline[1].$match.$and;
+    expect(conditions[0]).toEqual({ user: 'owner' });
+    expect(conditions[1].name.test('My great activity')).toBe(true);
+    expect(conditions[2]._id.$gt.toString()).toBe('012345678901234567890123');
+    expect(pipeline[3].$limit).toBe(11);
     expect(page.experiments).toHaveLength(10);
-    expect(page.nextCursor).toBe('9');
+    expect(page.nextCursor).toBe('000000000000000000000009');
   });
   test('final full page has no next cursor', async () => {
-    results(Array.from({ length: 10 }, (_, i) => ({ id: String(i) })));
+    results(Array.from({ length: 10 }, (_, i) => ({
+      _id: String(i).padStart(24, '0'),
+      id: String(i).padStart(24, '0'),
+    })));
     expect((await repository.findAccessible('owner')).nextCursor).toBeNull();
   });
   test('uses authenticated user for ownership', async () => {
     const spy = vi.spyOn(service, 'findAccessible').mockResolvedValue({ experiments: [] });
     await getAccessibleExperiments({ auth: { payload: { id: 'owner' } }, query: { ownedOnly: 'true', userId: 'other' } }, { json: vi.fn() }, vi.fn());
-    expect(spy).toHaveBeenCalledWith('owner', true, undefined, undefined);
+    expect(spy).toHaveBeenCalledWith('owner', true, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined);
   });
   test.each([{ ownedOnly: 'invalid' }, { lastActivityId: 'invalid' }, { text: {} }])('rejects invalid filters %j', async (query) => {
     const next = vi.fn();
