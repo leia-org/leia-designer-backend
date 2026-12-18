@@ -164,6 +164,18 @@ export const deleteLeiaById = async (req, res, next) => {
   }
 };
 
+export const publishLeia = async (req, res, next) => {
+  try {
+    if (!isMongoIdQueryValid(req.params.id)) {
+      return res.status(400).json({ error: 'Invalid LEIA ID' });
+    }
+    const { id: userId, role } = req.auth.payload;
+    res.json(await LeiaService.publish(req.params.id, { userId, role }));
+  } catch (err) {
+    next(err);
+  }
+};
+
 export const updateLeiaLabels = async (req, res, next) => {
   try {
     const context = {

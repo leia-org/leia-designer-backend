@@ -1,0 +1,28 @@
+patch:
+  tags: [Leias v1]
+  summary: Publish a LEIA version and its associated resources
+  description: Administrators can publish any LEIA, including its persona, behaviour, problem and optional rubric.
+  operationId: publishLeia
+  parameters:
+    - in: path
+      name: id
+      required: true
+      schema:
+        type: string
+  responses:
+    '200':
+      description: Published LEIA
+      content:
+        application/json:
+          schema:
+            $ref: '../../../components/schemas/v1/leia/leia.yaml'
+    '400':
+      description: Invalid LEIA ID
+    '401':
+      description: JWT authentication required
+    '403':
+      description: Administrator role required or inaccessible resource
+    '404':
+      description: LEIA not found
+    '409':
+      description: Incomplete LEIA resources

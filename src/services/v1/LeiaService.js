@@ -342,27 +342,39 @@ class LeiaService {
   }
 
   async publish(id, context = {}) {
+    if (context.role !== 'admin') {
+      throw Object.assign(new Error('Only administrators can publish a LEIA'), { statusCode: 403 });
+    }
+
     const leia = await LeiaRepository.findById(id);
+    if (!leia) throw Object.assign(new Error('LEIA not found'), { statusCode: 404 });
+    if (leia.isPublished) return leia;
 
-    if (!leia) {
-      const error = new Error('Leia not found');
-      error.statusCode = 404;
-      throw error;
+    const { spec } = leia;
+    const resources = [
+      [PersonaService, spec.personaId],
+      [BehaviourService, spec.behaviourId],
+      [ProblemService, spec.problemId],
+    ];
+    if (spec.rubric || spec.rubricId) resources.push([RubricService, spec.rubricId]);
+
+    // Check every reference before making any private resource public.
+    if (resources.some(([, id]) => !id) || !spec.persona || !spec.behaviour || !spec.problem) {
+      throw Object.assign(new Error('Incomplete LEIA resources'), { statusCode: 409 });
     }
+    const pending = await Promise.all(resources.map(async ([service, resourceId]) => {
+      const resource = await service.findById(resourceId, context);
+      return resource.isPublished ? null : () => service.publish(resourceId, context);
+    }));
+    for (const publish of pending) await publish?.();
 
-    // Only admin can publish
-    if (context.role !== 'admin' && !context.internal) {
-      const error = new Error('Unauthorized, only admin can publish a leia');
-      error.statusCode = 403;
-      throw error;
+    // Mongoose does not track nested edits inside Mixed snapshots.
+    for (const key of ['persona', 'behaviour', 'problem']) {
+      spec[key].isPublished = true;
+      leia.markModified('spec.' + key + '.isPublished');
     }
-
-    if (leia.isPublished) {
-      return leia; // If already published, do nothing
-    }
-
     leia.isPublished = true;
-    return await leia.save();
+    return leia.save();
   }
 
   async unpublish(id, context = {}) {
