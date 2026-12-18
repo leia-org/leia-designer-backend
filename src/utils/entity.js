@@ -29,10 +29,9 @@ export function applyVisibilityFilters(query, userId, visibility = 'all', privil
         return false; // Signal that we should return empty result
       }
       query['user'] = userObjectId;
-      query['isPublished'] = false;
-    } else {
-      query['isPublished'] = false;
     }
+    // Older resources may have no publication flag.
+    query['isPublished'] = { $ne: true };
   }
 
   if (visibility === 'all' && !privileged) {
