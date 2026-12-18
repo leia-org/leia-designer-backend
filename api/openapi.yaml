@@ -94,6 +94,8 @@ paths:
     $ref: './paths/v1/leias/name-_name.yaml'
   /v1/leias/name/{name}/version/{version}:
     $ref: './paths/v1/leias/name-_name-version-_version.yaml'
+  /v1/leias/{id}/publish:
+    $ref: './paths/v1/leias/_id-publish.yaml'
   /v1/leias/{id}:
     $ref: './paths/v1/leias/_id.yaml'
 
